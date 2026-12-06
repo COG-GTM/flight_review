@@ -218,7 +218,7 @@ def _build_search_clause(search_str):
     return '(' + ' OR '.join(clauses) + ')', params
 
 
-def _get_columns_from_tuple(db_tuple, counter, all_overview_imgs, con, cur):
+def _get_columns_from_tuple(db_tuple, counter, overview_img_dir, con, cur):
     """ load the display columns from a db_tuple """
 
     db_data = DBDataJoin()
@@ -280,7 +280,10 @@ def _get_columns_from_tuple(db_tuple, counter, all_overview_imgs, con, cur):
     rounded_div_class = "h-100 w-100 bg-body-secondary rounded overflow-hidden"
     image_col_class = "object-fit-cover d-block"
     overview_image_filename = f"{log_id}.png"
-    if overview_image_filename in all_overview_imgs:
+    # stat only this page's images instead of listing the whole directory;
+    # the basename check keeps the old exact-entry-name match
+    if os.path.basename(overview_image_filename) == overview_image_filename and \
+            os.path.lexists(os.path.join(overview_img_dir, overview_image_filename)):
         image_col = f"""
             <div class="">
                 <img class="map_overview {image_col_class}"
@@ -378,11 +381,15 @@ class BrowseDataRetrievalHandler(tornado.web.RequestHandler):
         cur.execute(_SELECT_COLS + where + sql_order + limit_clause, params)
         db_tuples = cur.fetchall()
 
-        all_overview_imgs = set(os.listdir(get_overview_img_filepath()))
+        overview_img_dir = get_overview_img_filepath()
+        # opened (not listed) so a missing or unreadable directory still
+        # raises the same error as the previous os.listdir() call
+        with os.scandir(overview_img_dir):
+            pass
         for i, db_tuple in enumerate(db_tuples):
             counter = data_start + i + 1
             columns = _get_columns_from_tuple(
-                db_tuple, counter, all_overview_imgs, con, cur)
+                db_tuple, counter, overview_img_dir, con, cur)
             if columns is not None:
                 json_output['data'].append(columns)
 
